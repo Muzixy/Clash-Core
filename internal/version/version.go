@@ -13,7 +13,7 @@ import (
 )
 
 // DefaultVersion 是开发构建的默认版本，须与仓库根 VERSION 一致。
-const DefaultVersion = "0.1.12"
+const DefaultVersion = "0.1.13"
 
 // DefaultCommit 是未注入 commit 时的占位值。
 const DefaultCommit = "unknown"
