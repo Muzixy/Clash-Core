@@ -1291,6 +1291,39 @@ func platformName() string {
 	return "x86"
 }
 
+// selectAppUpdateAsset 按平台挑选应用内更新资产：
+// Android 取 Release 里的 .apk（跳过 .aab 与校验/签名附属文件），其余平台沿用 fnOS 的 .fpk 选择。
+func selectAppUpdateAsset(release githubRelease, platform string) any {
+	if platform == "android" {
+		return selectAndroidAPKAsset(release)
+	}
+	return selectFPKAsset(release)
+}
+
+// selectAndroidAPKAsset 从 Release 资产中挑选 Android 安装包。
+// 优先与 tag 版本号一致的文件名（Clash-Android-<version>.apk），否则退回任意 .apk。
+func selectAndroidAPKAsset(release githubRelease) any {
+	version := strings.TrimPrefix(strings.TrimSpace(release.TagName), "v")
+	var fallback *githubAsset
+	for i := range release.Assets {
+		asset := &release.Assets[i]
+		name := strings.ToLower(asset.Name)
+		if !strings.HasSuffix(name, ".apk") {
+			continue
+		}
+		if version != "" && strings.Contains(name, "android-"+strings.ToLower(version)) {
+			return map[string]any{"name": asset.Name, "url": asset.BrowserDownloadURL, "size": asset.Size}
+		}
+		if fallback == nil {
+			fallback = asset
+		}
+	}
+	if fallback != nil {
+		return map[string]any{"name": fallback.Name, "url": fallback.BrowserDownloadURL, "size": fallback.Size}
+	}
+	return nil
+}
+
 func selectFPKAsset(release githubRelease) any {
 	platform := platformName()
 	for _, asset := range release.Assets {
@@ -1323,7 +1356,7 @@ func (g *gateway) appUpdateStatus(ctx context.Context, check bool) (map[string]a
 		return nil, err
 	}
 	result["directRetry"] = release.DirectRetry
-	result["latest"] = map[string]any{"tag": release.TagName, "name": release.Name, "publishedAt": release.PublishedAt, "htmlUrl": release.HTMLURL, "asset": selectFPKAsset(release), "body": release.Body}
+	result["latest"] = map[string]any{"tag": release.TagName, "name": release.Name, "publishedAt": release.PublishedAt, "htmlUrl": release.HTMLURL, "asset": selectAppUpdateAsset(release, g.config.platform), "body": release.Body}
 	result["updateAvailable"] = compareVersion(release.TagName, coreVersion()) > 0
 	g.appUpdateMu.Lock()
 	g.appUpdateCache = result

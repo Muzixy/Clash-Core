@@ -71,3 +71,42 @@ func TestStandaloneRejectsNativeAppInstaller(t *testing.T) {
 		}
 	}
 }
+
+func TestSelectAppUpdateAssetPicksPlatformPackage(t *testing.T) {
+	release := githubRelease{
+		TagName: "v0.1.12",
+		Assets: []githubAsset{
+			{Name: "Clash-Android-0.1.12.aab", BrowserDownloadURL: "https://example.test/aab", Size: 57},
+			{Name: "Clash-Android-0.1.12.apk", BrowserDownloadURL: "https://example.test/apk", Size: 126},
+			{Name: "Clash-Android-0.1.12.apk.sha256", BrowserDownloadURL: "https://example.test/apk.sha256", Size: 96},
+			{Name: "Clash-Setup-0.1.12-win-x64.exe", BrowserDownloadURL: "https://example.test/exe", Size: 33},
+			{Name: "Clash-fnos-0.1.12-x86_64-arm64.fpk", BrowserDownloadURL: "https://example.test/fpk", Size: 88},
+		},
+	}
+	asset, ok := selectAppUpdateAsset(release, "android").(map[string]any)
+	if !ok || asset["name"] != "Clash-Android-0.1.12.apk" || asset["url"] != "https://example.test/apk" {
+		t.Fatalf("android asset = %#v", asset)
+	}
+	fpk, ok := selectAppUpdateAsset(release, "fnos").(map[string]any)
+	if !ok || fpk["name"] != "Clash-fnos-0.1.12-x86_64-arm64.fpk" {
+		t.Fatalf("fnos asset = %#v", fpk)
+	}
+}
+
+func TestSelectAndroidAPKAssetSkipsNonAPKAndPrefersTag(t *testing.T) {
+	release := githubRelease{
+		TagName: "v0.1.13",
+		Assets: []githubAsset{
+			{Name: "Clash-Android-0.1.12.apk", BrowserDownloadURL: "https://example.test/old"},
+			{Name: "Clash-Android-0.1.13.aab", BrowserDownloadURL: "https://example.test/aab"},
+			{Name: "Clash-Android-0.1.13.apk", BrowserDownloadURL: "https://example.test/new"},
+		},
+	}
+	asset, ok := selectAndroidAPKAsset(release).(map[string]any)
+	if !ok || asset["url"] != "https://example.test/new" {
+		t.Fatalf("asset = %#v", asset)
+	}
+	if got := selectAndroidAPKAsset(githubRelease{TagName: "v0.1.13", Assets: []githubAsset{{Name: "Clash-Android-0.1.13.aab"}}}); got != nil {
+		t.Fatalf("expected nil without apk, got %#v", got)
+	}
+}

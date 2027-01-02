@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
 	"time"
 
@@ -129,6 +130,19 @@ func PathsJSON() string {
 	return string(body)
 }
 
+// defaultReleaseRepo 是 App 的 GitHub 发布仓库。Android 壳启动 Web 服务时
+// 不额外注入环境变量，若不提供默认值，网关会认为未绑定发布仓库，
+// /api/app/check-update 恒返回 sourceConfigured=false，应用内更新提示与安装永远不可用。
+const defaultReleaseRepo = "Muzixy/Clash-App"
+
+// mobileReleaseRepo 返回应用内更新检查使用的仓库：CORE_RELEASE_REPO 覆盖，缺省用 App 发布仓库。
+func mobileReleaseRepo() string {
+	if value := strings.TrimSpace(os.Getenv("CORE_RELEASE_REPO")); value != "" {
+		return value
+	}
+	return defaultReleaseRepo
+}
+
 // StartWeb 在 Android 应用进程内启动本机回环 HTTP 服务，供 WebView 加载共享 SPA。
 // 重复调用直接返回当前监听地址（幂等）；listen 传入 "127.0.0.1:0" 时由系统分配端口，
 // 返回值即实际监听地址（如 "127.0.0.1:17890"），Kotlin 侧据此加载 WebView。
@@ -188,7 +202,7 @@ func StartWeb(listen, publicDir string) (string, error) {
 		EmbeddedHelper:   helperSrv,
 		EmbeddedKernel:   true,
 		SetEmbeddedMode:  androidplatform.SetEmbeddedMode,
-		ReleaseRepo:      os.Getenv("CORE_RELEASE_REPO"),
+		ReleaseRepo:      mobileReleaseRepo(),
 		Capabilities: map[string]bool{
 			"appIcons":                  caps.AppIcons,
 			"appUpdates":                caps.AppUpdates,
